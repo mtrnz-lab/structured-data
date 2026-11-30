@@ -13,7 +13,8 @@
   "vars": {
     "BROWSER_RUN_API_BASE": "https://api.cloudflare.com/client/v4",
     "MONITOR_CHECK_TIMEOUT_MS": "45000",
-    "MONITOR_BATCH_LIMIT": "25"
+    "MONITOR_BATCH_LIMIT": "25",
+    "MONITOR_CHECK_DELAY_MS": "10000"
   },
   "triggers": {
     "crons": [

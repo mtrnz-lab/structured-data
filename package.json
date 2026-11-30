@@ -11,7 +11,8 @@
     "cf:db:apply-local": "wrangler d1 execute structured-data-monitor --local --file migrations/001_init.sql",
     "cf:db:apply-remote": "wrangler d1 execute structured-data-monitor --remote --file migrations/001_init.sql",
     "cf:cron:deploy": "wrangler deploy --config wrangler.scheduler.jsonc",
-    "lint": "node scripts/check-syntax.mjs"
+    "lint": "node scripts/check-syntax.mjs",
+    "test": "node scripts/test-sweep.mjs"
   },
   "dependencies": {
     "playwright": "1.59.1"

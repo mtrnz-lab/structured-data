@@ -5,3 +5,11 @@ BROWSER_RUN_API_TOKEN=
 # Dashboard login: pick a username and a long random password
 MONITOR_USERNAME=
 MONITOR_PASSWORD=
+# Email alerts (optional, scheduler worker only). Resend → API Keys, permission "Sending access"
+RESEND_API_KEY=
+# Sender on a domain verified in Resend, for example: Monitor <monitor@your-domain>
+ALERT_EMAIL_FROM=
+# Who receives the alerts; several addresses separated by commas
+ALERT_EMAIL_TO=
+# Link to the dashboard added at the end of the email
+MONITOR_DASHBOARD_URL=

@@ -11,9 +11,23 @@ import {
   updateAlert,
   updateRun,
 } from "./repository.mjs";
+import { sendAlertEmail } from "./notify.mjs";
 import { readEnvString, validateMonitorUrl } from "./security.mjs";
 
 const MAX_ALERT_HISTORY = 200;
+// Browser Rendering accepts only a few requests at a time: the daily sweep
+// waits between pages and retries a page that was refused for rate limiting.
+const DEFAULT_CHECK_DELAY_MS = 10_000;
+const RATE_LIMIT_RETRIES = 2;
+const RATE_LIMIT_WAIT_MS = 15_000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRateLimited(status, message) {
+  return status === 429 || /rate limit/i.test(String(message || ""));
+}
 const HTML_ENTITY_MAP = {
   amp: "&",
   apos: "'",
@@ -502,32 +516,43 @@ async function fetchRenderedHtml(env, url) {
     throw new Error("Configura CLOUDFLARE_ACCOUNT_ID e BROWSER_RUN_API_TOKEN.");
   }
 
-  const response = await fetch(`${apiBase}/accounts/${accountId}/browser-rendering/content`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      gotoOptions: {
-        timeout: Number(readEnvString(env.MONITOR_CHECK_TIMEOUT_MS) || 45000),
-        waitUntil: "networkidle2",
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(`${apiBase}/accounts/${accountId}/browser-rendering/content`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
       },
-      url: safeUrl,
-    }),
-  });
+      body: JSON.stringify({
+        gotoOptions: {
+          timeout: Number(readEnvString(env.MONITOR_CHECK_TIMEOUT_MS) || 45000),
+          waitUntil: "networkidle2",
+        },
+        url: safeUrl,
+      }),
+    });
 
-  const payload = await response.json();
+    const payload = await response.json().catch(() => ({}));
 
-  if (!response.ok || payload.success === false) {
+    if (response.ok && payload.success !== false) {
+      return String(payload.result || "");
+    }
+
     const message =
       payload?.errors?.[0]?.message ||
       payload?.messages?.[0]?.message ||
       `Browser Run request fallita con status ${response.status}.`;
+
+    if (isRateLimited(response.status, message) && attempt < RATE_LIMIT_RETRIES) {
+      const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+      await sleep(
+        retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : RATE_LIMIT_WAIT_MS * (attempt + 1)
+      );
+      continue;
+    }
+
     throw new Error(message);
   }
-
-  return String(payload.result || "");
 }
 
 function buildAlert({ details, runId, signature, summary, target, type }) {
@@ -559,7 +584,7 @@ async function storeAlert(env, alert) {
       lastSeenAt: getNowIso(),
       repeatCount: (existing.repeatCount || 1) + 1,
     });
-    return existing.id;
+    return { alert: existing, isNew: false };
   }
 
   await insertAlert(env, alert);
@@ -574,7 +599,7 @@ async function storeAlert(env, alert) {
     await env.DB.prepare("DELETE FROM alerts WHERE id = ?").bind(row.id).run();
   }
 
-  return alert.id;
+  return { alert, isNew: true };
 }
 
 export function getDefaultLabel(urlString) {
@@ -675,8 +700,10 @@ export async function runTargetCheck(env, targetId) {
       summary: changed ? diff.summary : "No differences compared with the baseline.",
     });
 
+    let newAlert = null;
+
     if (changed) {
-      await storeAlert(
+      const stored = await storeAlert(
         env,
         buildAlert({
           details: diff.changes.concat(snapshot.normalized.warnings),
@@ -687,9 +714,10 @@ export async function runTargetCheck(env, targetId) {
           type: "diff",
         })
       );
+      newAlert = stored.isNew ? stored.alert : null;
     }
 
-    return { queued: true, snapshot: snapshotRecord };
+    return { newAlert, queued: true, snapshot: snapshotRecord };
   } catch (error) {
     const finishedAt = getNowIso();
 
@@ -707,7 +735,7 @@ export async function runTargetCheck(env, targetId) {
       summary: "The check finished with an error.",
     });
 
-    await storeAlert(
+    const stored = await storeAlert(
       env,
       buildAlert({
         details: [error.message],
@@ -721,6 +749,7 @@ export async function runTargetCheck(env, targetId) {
 
     return {
       error: error.message,
+      newAlert: stored.isNew ? stored.alert : null,
       queued: false,
     };
   }
@@ -729,24 +758,37 @@ export async function runTargetCheck(env, targetId) {
 export async function runDueChecks(env) {
   const startedAt = getNowIso();
   let lastError = null;
+  const newAlerts = [];
 
   try {
     const dueTargets = await listDueTargets(env);
     const batchLimit = Number(env.MONITOR_BATCH_LIMIT || 25);
+    const delayMs = Number(readEnvString(env.MONITOR_CHECK_DELAY_MS) || DEFAULT_CHECK_DELAY_MS);
+    const batch = dueTargets.slice(0, batchLimit);
 
-    for (const target of dueTargets.slice(0, batchLimit)) {
+    for (const [index, target] of batch.entries()) {
+      if (index > 0 && delayMs > 0) {
+        await sleep(delayMs);
+      }
+
       const result = await runTargetCheck(env, target.id);
 
       if (result.error) {
         lastError = result.error;
+      }
+      if (result.newAlert) {
+        newAlerts.push(result.newAlert);
       }
     }
   } catch (error) {
     lastError = error.message;
   }
 
+  const emailStatus = await sendAlertEmail(env, newAlerts);
+
   await setAppStateValues(env, {
     last_sweep_at: startedAt,
+    last_sweep_email: emailStatus,
     last_sweep_error: lastError,
     last_sweep_source: "cloudflare-cron",
   });
