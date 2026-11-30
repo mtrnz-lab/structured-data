@@ -26,6 +26,7 @@ Checks a list of URLs once a day, compares the rendered `title`, meta tags, cano
 | `src/` | Local Node mode: server, Playwright monitor, JSON storage, security |
 | `scripts/` | `check-syntax.mjs` (`npm run lint`), `test-sweep.mjs` (`npm test`: the daily run against an in-memory database and fake APIs) and `start-local.ps1` (Windows launcher for local mode) |
 | `data/` | Runtime state of local mode (`db.json`, not committed) |
+| `docs/` | `design.md` (design brief) and `decisioni/` (decisions, in Italian) |
 
 ## Run locally
 
