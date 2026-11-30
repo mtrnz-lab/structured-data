@@ -10,12 +10,16 @@
     "cf:pages:deploy": "wrangler pages deploy public",
     "cf:db:apply-local": "wrangler d1 execute structured-data-monitor --local --file migrations/001_init.sql",
     "cf:db:apply-remote": "wrangler d1 execute structured-data-monitor --remote --file migrations/001_init.sql",
-    "cf:cron:deploy": "wrangler deploy --config wrangler.scheduler.jsonc"
+    "cf:cron:deploy": "wrangler deploy --config wrangler.scheduler.jsonc",
+    "lint": "node scripts/check-syntax.mjs"
   },
   "dependencies": {
-    "playwright": "^1.59.1"
+    "playwright": "1.59.1"
   },
   "devDependencies": {
-    "wrangler": "^4.42.0"
+    "wrangler": "4.90.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

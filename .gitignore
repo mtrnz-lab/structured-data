@@ -5,3 +5,6 @@ data/*.tmp
 .dev.vars
 .wrangler-pages-dev*.log
 .local.env
+.env*
+!.env.example
+.vercel
