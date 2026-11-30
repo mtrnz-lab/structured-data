@@ -8,3 +8,6 @@ data/*.tmp
 .env*
 !.env.example
 .vercel
+
+# Shared standard of the private projects: kept locally, not published (docs/decisioni/001)
+STANDARD.md
