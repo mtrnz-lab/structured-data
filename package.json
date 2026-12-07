@@ -15,10 +15,10 @@
     "test": "node scripts/test-sweep.mjs"
   },
   "dependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.2"
   },
   "devDependencies": {
-    "wrangler": "4.169.0"
+    "wrangler": "4.171.0"
   },
   "engines": {
     "node": "22.x"
